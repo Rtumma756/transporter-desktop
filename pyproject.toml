@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "transporter-desktop"
+version = "0.1.0"
+description = "Free desktop companion to Transporter: change your iPhone's whole system GPS from Windows or macOS using Apple's developer location service."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "pymobiledevice3>=11.69.0",
+    "zeroconf>=0.130",
+]
+
+[project.scripts]
+transporter-desktop = "transporter.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["transporter*"]
+
+[tool.setuptools.package-data]
+transporter = ["web/*.html"]

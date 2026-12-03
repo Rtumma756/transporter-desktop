@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transporter Desktop — free iPhone location tool</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f4f6f8; color: #1c2333; }
+  header { background: #12233f; color: #fff; padding: 14px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .sub { opacity: .75; font-size: 13px; }
+  .pill { margin-left: auto; background: #2e7d32; padding: 5px 12px; border-radius: 20px; font-size: 13px; }
+  .pill.off { background: #616161; }
+  .pill.busy { background: #b26a00; }
+  main { max-width: 1080px; margin: 0 auto; padding: 16px; }
+  .steps { display: flex; gap: 8px; margin: 4px 0 16px; flex-wrap: wrap; }
+  .step-tab { flex: 1; min-width: 140px; background: #fff; border: 2px solid #d7dee8; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .step-tab.active { border-color: #1565c0; background: #e8f1fc; }
+  .step-tab .n { display: inline-block; background: #1565c0; color: #fff; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; margin-right: 6px; font-size: 13px; }
+  .card { background: #fff; border: 1px solid #d7dee8; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 6px; font-size: 17px; }
+  .card p.hint { margin: 0 0 12px; color: #5b6b82; font-size: 14px; }
+  button { background: #1565c0; color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font-size: 14px; cursor: pointer; }
+  button:disabled { background: #9aa7b8; cursor: not-allowed; }
+  button.secondary { background: #e8edf3; color: #1c2333; }
+  button.danger { background: #c62828; }
+  button.big { font-size: 17px; padding: 13px 26px; }
+  input[type=text], input[type=number], select { padding: 8px 10px; border: 1px solid #c4cfdd; border-radius: 8px; font-size: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  #map { height: 420px; border-radius: 10px; border: 1px solid #d7dee8; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .modes button { background: #e8edf3; color: #1c2333; }
+  .modes button.active { background: #1565c0; color: #fff; }
+  #joy { display: none; margin: 10px 0; }
+  .joy-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
+  .joy-grid button { padding: 0; height: 48px; font-size: 18px; }
+  .device { border: 1px solid #d7dee8; border-radius: 8px; padding: 10px 12px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .device .badge { background: #e8f1fc; color: #1565c0; padding: 2px 9px; border-radius: 12px; font-size: 12px; }
+  .statusline { font-size: 14px; background: #f0f4f8; border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+  .statusline b { font-variant-numeric: tabular-nums; }
+  #banner { display: none; border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 14px; }
+  #banner.err { display: block; background: #fdecea; border: 1px solid #f5c6cb; color: #7a1f1f; }
+  #banner.ok { display: block; background: #e8f5e9; border: 1px solid #a5d6a7; color: #1b5e20; }
+  .warn { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 12px; font-size: 14px; margin: 8px 0; }
+  .waypoints { font-size: 14px; }
+  .waypoints li { margin: 3px 0; }
+  .spots button { margin: 2px; }
+  .hidden { display: none !important; }
+  footer { text-align: center; color: #5b6b82; font-size: 13px; padding: 8px 0 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Transporter Desktop</h1>
+  <span class="sub">Free · No jailbreak · Your computer + your iPhone</span>
+  <span class="pill off" id="top-pill">Not connected</span>
+</header>
+<main>
+  <div id="banner"></div>
+
+  <div class="steps">
+    <div class="step-tab active" id="tab-1"><span class="n">1</span>Connect phone</div>
+    <div class="step-tab" id="tab-2"><span class="n">2</span>Pick location or route</div>
+    <div class="step-tab" id="tab-3"><span class="n">3</span>Start &amp; stop</div>
+  </div>
+
+  <!-- STEP 1 -->
+  <section class="card" id="step-1">
+    <h2>Step 1 — Connect your iPhone</h2>
+    <p class="hint">First time: plug the phone in by USB. After that, Wi-Fi works on the same network.</p>
+    <div class="row">
+      <button id="btn-refresh">Refresh devices</button>
+      <span id="device-count" class="hint"></span>
+    </div>
+    <div id="device-list"><p class="hint">Press Refresh to look for your iPhone.</p></div>
+    <div id="device-checks" class="hidden">
+      <div class="statusline" id="checks-line"></div>
+      <div class="row">
+        <button id="btn-connect" class="big">Connect this phone</button>
+        <button id="btn-reveal" class="secondary">Reveal Developer Mode</button>
+      </div>
+    </div>
+    <div class="warn">
+      <b>Before you start, on the iPhone:</b>
+      <ul>
+        <li>Developer Mode must be on: Settings → Privacy &amp; Security → Developer Mode, then restart the phone. (iOS 16 and newer.)</li>
+        <li>Unlock the phone and tap <b>Trust</b> when it asks about this computer.</li>
+        <li>Restarting the phone always brings back its real location.</li>
+        <li>Some apps can tell the location is simulated and may refuse to work — we can't promise otherwise.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="card" id="step-2">
+    <h2>Step 2 — Pick a location or route</h2>
+    <p class="hint">Click the map, search for a place, or type coordinates. In Route mode each click adds a stop.</p>
+    <div class="row">
+      <input type="text" id="search" placeholder="Search a place, e.g. CN Tower" style="flex:1; min-width:200px">
+      <button id="btn-search" class="secondary">Search</button>
+    </div>
+    <div class="row" id="search-results"></div>
+    <div class="row">
+      <input type="number" id="in-lat" placeholder="Latitude" step="any" style="width:140px">
+      <input type="number" id="in-lon" placeholder="Longitude" step="any" style="width:140px">
+      <button id="btn-coords" class="secondary">Go to coordinates</button>
+    </div>
+    <div class="modes">
+      <button data-mode="teleport" class="active">Teleport</button>
+      <button data-mode="joystick">Joystick</button>
+      <button data-mode="route">Multi-spot route</button>
+      <button data-mode="gpx">GPX file</button>
+    </div>
+    <div id="map"></div>
+    <div class="row">
+      <label>Speed
+        <select id="speed">
+          <option value="walk">Walk — 5 km/h</option>
+          <option value="bike">Bike — 15 km/h</option>
+          <option value="drive">Drive — 40 km/h</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="loop-route"> Loop the route</label>
+    </div>
+    <div id="joy">
+      <p class="hint">Hold a direction, or use W A S D / arrow keys. Each step moves at the speed above.</p>
+      <div class="joy-grid">
+        <span></span><button data-dir="0">▲</button><span></span>
+        <button data-dir="270">◀</button><button data-dir="0" id="joy-stop">■</button><button data-dir="90">▶</button>
+        <span></span><button data-dir="180">▼</button><span></span>
+      </div>
+    </div>
+    <div id="route-box" class="hidden">
+      <h3 style="margin:8px 0">Stops (<span id="wp-count">0</span>)</h3>
+      <ol class="waypoints" id="wp-list"></ol>
+      <div class="row">
+        <button id="btn-clear-wp" class="secondary">Clear stops</button>
+        <input type="file" id="gpx-file" accept=".gpx" class="hidden">
+        <button id="btn-gpx" class="secondary">Choose a GPX file</button>
+        <span id="gpx-name" class="hint"></span>
+      </div>
+    </div>
+    <div class="row spots" id="spots-row">
+      <span class="hint">Saved spots:</span>
+      <span id="spots-list"></span>
+      <input type="text" id="spot-name" placeholder="Name this spot" style="width:150px">
+      <button id="btn-save-spot" class="secondary">Save current spot</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="card" id="step-3">
+    <h2>Step 3 — Start &amp; stop</h2>
+    <p class="hint">Start moves the phone's GPS. Stop restores its real location.</p>
+    <div class="row">
+      <button id="btn-start" class="big" disabled>Start</button>
+      <button id="btn-stop" class="big danger" disabled>Stop — restore real location</button>
+    </div>
+    <div class="statusline" id="live-status">Nothing running. Connect a phone, pick a spot, and press Start.</div>
+  </section>
+
+  <footer>Transporter Desktop is free, forever. It uses Apple's own developer location service — the same one Xcode's Simulate Location uses. No account, no licence server, nothing uploaded.</footer>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let selectedUdid = null, selectedDevice = null;
+let mode = 'teleport';
+let target = null;             // {lat, lon} picked on the map
+let waypoints = [];            // route stops
+let gpxText = null, gpxName = '';
+let joyBearing = 0, joyRunning = false, joyTimer = null;
+let pollTimer = null;
+
+const map = L.map('map').setView([43.6532, -79.3832], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+let marker = null, routeLine = null, wpMarkers = [];
+
+function banner(msg, fix, ok) {
+  const el = $('banner');
+  el.className = ok ? 'ok' : 'err';
+  el.innerHTML = '<b>' + esc(msg) + '</b>' + (fix ? '<br>' + esc(fix) : '');
+  el.style.display = 'block';
+  if (ok) setTimeout(() => { el.style.display = 'none'; }, 6000);
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+  const data = await res.json();
+  if (!data.ok) throw new Error((data.error && data.error.message || 'Request failed') + (data.error && data.error.fix ? ' — ' + data.error.fix : ''));
+  return data;
+}
+function showMarker(lat, lon, label) {
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lon]).addTo(map).bindPopup(label || (lat.toFixed(5) + ', ' + lon.toFixed(5))).openPopup();
+  map.setView([lat, lon], Math.max(map.getZoom(), 13));
+}
+function setTab(n) {
+  [1, 2, 3].forEach(i => $('tab-' + i).classList.toggle('active', i === n));
+}
+
+// ---- Step 1 ----
+async function refreshDevices() {
+  try {
+    const data = await api('/api/devices');
+    const list = $('device-list');
+    $('device-count').textContent = data.devices.length ? data.devices.length + ' found' : 'None found';
+    if (!data.devices.length) {
+      list.innerHTML = '<p class="hint">No iPhone found. Plug it in by USB, unlock it, tap Trust, then press Refresh.</p>';
+      $('device-checks').classList.add('hidden');
+      return;
+    }
+    list.innerHTML = '';
+    data.devices.forEach(d => {
+      const div = document.createElement('div');
+      div.className = 'device';
+      div.innerHTML = '<input type="radio" name="dev" value="' + esc(d.udid) + '"' + (selectedUdid === d.udid ? ' checked' : '') + '> <b>iPhone</b> <span class="badge">' + esc(d.connection) + '</span> <span class="hint">' + esc(d.udid.slice(-8)) + '</span>';
+      div.querySelector('input').addEventListener('change', () => { selectedUdid = d.udid; selectedDevice = d; $('device-checks').classList.remove('hidden'); });
+      list.appendChild(div);
+    });
+  } catch (e) { banner(String(e.message || e), ''); }
+}
+$('btn-refresh').addEventListener('click', refreshDevices);
+$('btn-reveal').addEventListener('click', async () => {
+  if (!selectedUdid) return banner('Pick a phone first.', '');
+  try { await api('/api/reveal-developer-mode', { method: 'POST', body: JSON.stringify({ udid: selectedUdid }) }); banner('Done — check Settings → Privacy & Security → Developer Mode on the phone.', '', true); }
+  catch (e) { banner(String(e.message || e), ''); }
+});
+$('btn-connect').addEventListener('click', async () => {
+  if (!selectedUdid) return banner('Pick a phone first.', '');
+  $('btn-connect').disabled = true;
+  $('checks-line').textContent = 'Checking the phone…';
+  try {
+    const data = await api('/api/connect', { method: 'POST', body: JSON.stringify({ udid: selectedUdid }) });
+    $('checks-line').innerHTML = '<b>' + esc(data.device.name) + '</b> · iOS ' + esc(data.device.ios_version) + ' · ' + esc(data.device.connection) + ' · Developer Mode on ✓';
+    $('top-pill').textContent = 'Connected — ' + data.device.name;
+    $('top-pill').className = 'pill';
+    $('btn-start').disabled = false;
+    setTab(2);
+    banner('Connected. Pick a spot on the map, then Start.', '', true);
+  } catch (e) { banner(String(e.message || e), ''); }
+  $('btn-connect').disabled = false;
+});
+
+// ---- Step 2 ----
+document.querySelectorAll('.modes button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.modes button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    mode = b.dataset.mode;
+    $('joy').style.display = mode === 'joystick' ? 'block' : 'none';
+    $('route-box').classList.toggle('hidden', !(mode === 'route' || mode === 'gpx'));
+    updateStartLabel();
+  });
+});
+map.on('click', e => {
+  const lat = +e.latlng.lat.toFixed(6), lon = +e.latlng.lng.toFixed(6);
+  if (mode === 'route') {
+    waypoints.push({ lat, lon });
+    renderWaypoints();
+  } else {
+    target = { lat, lon };
+    $('in-lat').value = lat; $('in-lon').value = lon;
+    showMarker(lat, lon);
+  }
+});
+function renderWaypoints() {
+  $('wp-count').textContent = waypoints.length;
+  const ol = $('wp-list'); ol.innerHTML = '';
+  wpMarkers.forEach(m => map.removeLayer(m)); wpMarkers = [];
+  if (routeLine) map.removeLayer(routeLine);
+  waypoints.forEach((w, i) => {
+    const li = document.createElement('li');
+    li.textContent = (i + 1) + '. ' + w.lat.toFixed(5) + ', ' + w.lon.toFixed(5);
+    const rm = document.createElement('button'); rm.textContent = '✕'; rm.className = 'secondary'; rm.style.marginLeft = '6px';
+    rm.addEventListener('click', () => { waypoints.splice(i, 1); renderWaypoints(); });
+    li.appendChild(rm); ol.appendChild(li);
+    wpMarkers.push(L.circleMarker([w.lat, w.lon], { radius: 6 }).addTo(map));
+  });
+  if (waypoints.length > 1) routeLine = L.polyline(waypoints.map(w => [w.lat, w.lon]), { color: '#1565c0' }).addTo(map);
+  updateStartLabel();
+}
+$('btn-clear-wp').addEventListener('click', () => { waypoints = []; gpxText = null; $('gpx-name').textContent = ''; renderWaypoints(); });
+$('btn-gpx').addEventListener('click', () => $('gpx-file').click());
+$('gpx-file').addEventListener('change', ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => { gpxText = reader.result; gpxName = f.name; $('gpx-name').textContent = f.name + ' loaded — press Start to play it.'; };
+  reader.readAsText(f);
+});
+$('btn-coords').addEventListener('click', () => {
+  const lat = parseFloat($('in-lat').value), lon = parseFloat($('in-lon').value);
+  if (isNaN(lat) || isNaN(lon)) return banner('Type a latitude and longitude first.', '');
+  target = { lat, lon }; showMarker(lat, lon);
+});
+$('btn-search').addEventListener('click', async () => {
+  const q = $('search').value.trim(); if (!q) return;
+  try {
+    const data = await api('/api/geocode?q=' + encodeURIComponent(q));
+    const box = $('search-results'); box.innerHTML = '';
+    if (!data.results.length) { box.textContent = 'Nothing found.'; return; }
+    data.results.forEach(r => {
+      const b = document.createElement('button'); b.className = 'secondary'; b.textContent = r.name;
+      b.addEventListener('click', () => { target = { lat: r.lat, lon: r.lon }; $('in-lat').value = r.lat; $('in-lon').value = r.lon; showMarker(r.lat, r.lon, r.name); });
+      box.appendChild(b);
+    });
+  } catch (e) { banner(String(e.message || e), ''); }
+});
+async function loadSpots() {
+  try {
+    const data = await api('/api/spots');
+    const box = $('spots-list'); box.innerHTML = '';
+    data.spots.forEach(s => {
+      const b = document.createElement('button'); b.className = 'secondary'; b.textContent = s.name;
+      b.addEventListener('click', () => { target = { lat: s.lat, lon: s.lon }; $('in-lat').value = s.lat; $('in-lon').value = s.lon; showMarker(s.lat, s.lon, s.name); });
+      box.appendChild(b);
+    });
+  } catch (e) { /* spots are optional */ }
+}
+$('btn-save-spot').addEventListener('click', async () => {
+  const name = $('spot-name').value.trim();
+  if (!target) return banner('Pick a spot on the map first.', '');
+  if (!name) return banner('Give the spot a name first.', '');
+  try { await api('/api/spots', { method: 'POST', body: JSON.stringify({ name, lat: target.lat, lon: target.lon }) }); $('spot-name').value = ''; loadSpots(); }
+  catch (e) { banner(String(e.message || e), ''); }
+});
+document.querySelectorAll('#joy [data-dir]').forEach(b => {
+  b.addEventListener('click', () => { joyBearing = parseInt(b.dataset.dir, 10); if (joyRunning) api('/api/joystick/direction', { method: 'POST', body: JSON.stringify({ bearing: joyBearing }) }).catch(() => {}); });
+});
+document.addEventListener('keydown', e => {
+  if (mode !== 'joystick') return;
+  const mapKeys = { ArrowUp: 0, KeyW: 0, ArrowRight: 90, KeyD: 90, ArrowDown: 180, KeyS: 180, ArrowLeft: 270, KeyA: 270 };
+  if (mapKeys[e.code] !== undefined) { joyBearing = mapKeys[e.code]; if (joyRunning) api('/api/joystick/direction', { method: 'POST', body: JSON.stringify({ bearing: joyBearing }) }).catch(() => {}); }
+});
+function updateStartLabel() {
+  $('btn-start').textContent = mode === 'teleport' ? 'Teleport now' : mode === 'joystick' ? 'Start joystick' : mode === 'route' ? 'Start route' : 'Play GPX route';
+}
+
+// ---- Step 3 ----
+$('btn-start').addEventListener('click', async () => {
+  if (!selectedUdid) return banner('Connect a phone first (Step 1).', '');
+  $('btn-start').disabled = true;
+  try {
+    let data;
+    const speed = $('speed').value;
+    if (mode === 'teleport') {
+      if (!target) throw new Error('Pick a spot on the map first.');
+      data = await api('/api/teleport', { method: 'POST', body: JSON.stringify({ udid: selectedUdid, lat: target.lat, lon: target.lon }) });
+    } else if (mode === 'joystick') {
+      if (!target) throw new Error('Pick a starting spot on the map first.');
+      data = await api('/api/joystick/start', { method: 'POST', body: JSON.stringify({ udid: selectedUdid, lat: target.lat, lon: target.lon, bearing: joyBearing, speed }) });
+      joyRunning = true;
+    } else if (mode === 'route') {
+      if (waypoints.length < 2) throw new Error('A route needs at least 2 stops — click the map to add them.');
+      data = await api('/api/route/start', { method: 'POST', body: JSON.stringify({ udid: selectedUdid, points: waypoints, speed, loop: $('loop-route').checked }) });
+    } else {
+      if (!gpxText) throw new Error('Choose a GPX file first.');
+      data = await api('/api/gpx/start', { method: 'POST', body: JSON.stringify({ udid: selectedUdid, gpx: gpxText, speed }) });
+    }
+    $('btn-stop').disabled = false;
+    setTab(3);
+    startPolling();
+  } catch (e) { banner(String(e.message || e), ''); $('btn-start').disabled = false; }
+});
+$('btn-stop').addEventListener('click', async () => {
+  joyRunning = false;
+  try { await api('/api/stop', { method: 'POST', body: JSON.stringify({}) }); banner('Stopped — the phone is back on its real GPS.', '', true); }
+  catch (e) { banner(String(e.message || e), ''); }
+  $('btn-start').disabled = false; $('btn-stop').disabled = true;
+  stopPolling(); updateStatus();
+});
+function startPolling() { stopPolling(); pollTimer = setInterval(updateStatus, 1000); updateStatus(); }
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+async function updateStatus() {
+  try {
+    const data = await api('/api/status');
+    const s = data.status;
+    const pill = $('top-pill');
+    if (s.simulating) { pill.textContent = 'Simulating — ' + (s.mode || ''); pill.className = 'pill'; }
+    else if (s.device_udid) { pill.textContent = 'Connected'; pill.className = 'pill'; }
+    else { pill.textContent = 'Not connected'; pill.className = 'pill off'; }
+    if (!s.simulating && !s.device_udid) { $('live-status').textContent = 'Nothing running. Connect a phone, pick a spot, and press Start.'; return; }
+    const pos = (s.lat !== null && s.lat !== undefined) ? s.lat.toFixed(5) + ', ' + s.lon.toFixed(5) : '—';
+    $('live-status').innerHTML = '<b>Mode:</b> ' + esc(s.mode || '—') + ' &nbsp; <b>Phone is at:</b> ' + esc(pos) +
+      ' &nbsp; <b>Distance:</b> ' + Math.round(s.distance_m || 0) + ' m &nbsp; <b>Time:</b> ' + Math.round(s.elapsed_s || 0) + ' s' +
+      (s.mode === 'route' && s.route_total ? ' &nbsp; <b>Step:</b> ' + (s.route_index + 1) + '/' + s.route_total : '');
+    if (s.lat !== null && s.lat !== undefined) showMarker(s.lat, s.lon, 'Simulated position');
+    if (!s.simulating) { $('btn-start').disabled = false; $('btn-stop').disabled = true; stopPolling(); }
+  } catch (e) { /* status poll is best-effort */ }
+}
+
+updateStartLabel();
+refreshDevices();
+loadSpots();
+updateStatus();
+</script>
+</body>
+</html>
