@@ -153,10 +153,13 @@
   <!-- STEP 3 -->
   <section class="card" id="step-3">
     <h2>Step 3 — Start &amp; stop</h2>
-    <p class="hint">Start moves the phone's GPS. Stop restores its real location.</p>
+    <p class="hint">Start moves the phone's GPS. Stop restores its real location. “Set &amp; disconnect” sets the spot, then lets go without clearing — unplug the phone and watch Maps to see how long the fake spot holds.</p>
     <div class="row">
       <button id="btn-start" class="big" disabled>Start</button>
       <button id="btn-stop" class="big danger" disabled>Stop — restore real location</button>
+    </div>
+    <div class="row">
+      <button id="btn-release" class="big" disabled>Set &amp; disconnect (test hold)</button>
     </div>
     <div class="statusline" id="live-status">Nothing running. Connect a phone, pick a spot, and press Start.</div>
   </section>
@@ -239,6 +242,7 @@ $('btn-connect').addEventListener('click', async () => {
     $('top-pill').textContent = 'Connected — ' + data.device.name;
     $('top-pill').className = 'pill';
     $('btn-start').disabled = false;
+    $('btn-release').disabled = false;
     setTab(2);
     banner('Connected. Pick a spot on the map, then Start.', '', true);
   } catch (e) { banner(String(e.message || e), ''); }
@@ -343,6 +347,7 @@ function updateStartLabel() {
 $('btn-start').addEventListener('click', async () => {
   if (!selectedUdid) return banner('Connect a phone first (Step 1).', '');
   $('btn-start').disabled = true;
+  $('btn-release').disabled = true;
   try {
     let data;
     const speed = $('speed').value;
@@ -363,13 +368,24 @@ $('btn-start').addEventListener('click', async () => {
     $('btn-stop').disabled = false;
     setTab(3);
     startPolling();
-  } catch (e) { banner(String(e.message || e), ''); $('btn-start').disabled = false; }
+  } catch (e) { banner(String(e.message || e), ''); $('btn-start').disabled = false; $('btn-release').disabled = false; }
+});
+$('btn-release').addEventListener('click', async () => {
+  if (!selectedUdid) return banner('Connect a phone first (Step 1).', '');
+  if (!target) return banner('Pick a spot on the map first.', '');
+  $('btn-release').disabled = true;
+  $('btn-start').disabled = true;
+  try {
+    const data = await api('/api/teleport-and-release', { method: 'POST', body: JSON.stringify({ udid: selectedUdid, lat: target.lat, lon: target.lon }) });
+    banner('Set & released at ' + new Date(data.status.released_at * 1000).toLocaleTimeString() + ' — unplug the phone now and watch Maps. Note the time the blue dot returns to your real location.', '', true);
+    stopPolling(); updateStatus();
+  } catch (e) { banner(String(e.message || e), ''); $('btn-release').disabled = false; $('btn-start').disabled = false; }
 });
 $('btn-stop').addEventListener('click', async () => {
   joyRunning = false;
   try { await api('/api/stop', { method: 'POST', body: JSON.stringify({}) }); banner('Stopped — the phone is back on its real GPS.', '', true); }
   catch (e) { banner(String(e.message || e), ''); }
-  $('btn-start').disabled = false; $('btn-stop').disabled = true;
+  $('btn-start').disabled = false; $('btn-stop').disabled = true; $('btn-release').disabled = false;
   stopPolling(); updateStatus();
 });
 function startPolling() { stopPolling(); pollTimer = setInterval(updateStatus, 1000); updateStatus(); }
@@ -384,11 +400,15 @@ async function updateStatus() {
     else { pill.textContent = 'Not connected'; pill.className = 'pill off'; }
     if (!s.simulating && !s.device_udid) { $('live-status').textContent = 'Nothing running. Connect a phone, pick a spot, and press Start.'; return; }
     const pos = (s.lat !== null && s.lat !== undefined) ? s.lat.toFixed(5) + ', ' + s.lon.toFixed(5) : '—';
+    let extra = '';
+    if (s.mode === 'released' && s.released_at) {
+      extra = ' &nbsp; <b>Released:</b> ' + esc(new Date(s.released_at * 1000).toLocaleTimeString()) + ' — unplug now and watch Maps; note when the dot returns to real GPS.';
+    }
     $('live-status').innerHTML = '<b>Mode:</b> ' + esc(s.mode || '—') + ' &nbsp; <b>Phone is at:</b> ' + esc(pos) +
       ' &nbsp; <b>Distance:</b> ' + Math.round(s.distance_m || 0) + ' m &nbsp; <b>Time:</b> ' + Math.round(s.elapsed_s || 0) + ' s' +
-      (s.mode === 'route' && s.route_total ? ' &nbsp; <b>Step:</b> ' + (s.route_index + 1) + '/' + s.route_total : '');
+      (s.mode === 'route' && s.route_total ? ' &nbsp; <b>Step:</b> ' + (s.route_index + 1) + '/' + s.route_total : '') + extra;
     if (s.lat !== null && s.lat !== undefined) showMarker(s.lat, s.lon, 'Simulated position');
-    if (!s.simulating) { $('btn-start').disabled = false; $('btn-stop').disabled = true; stopPolling(); }
+    if (!s.simulating) { $('btn-start').disabled = false; $('btn-stop').disabled = true; $('btn-release').disabled = false; stopPolling(); }
   } catch (e) { /* status poll is best-effort */ }
 }
 

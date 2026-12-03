@@ -54,6 +54,7 @@ Unplug the phone. As long as the phone and the PC are on the **same Wi-Fi networ
 ## Honest limits — read this first
 
 - **The fake location holds ONLY while the phone stays connected to this PC — by USB cable, or on the same Wi-Fi.** Unplug the phone, leave the Wi-Fi, or close the app, and the phone falls back to its real GPS within seconds. This is how Apple's developer location service works, not a limitation of this tool — the desktop is driving the location live, session by session. Only an on-phone app (MocPOGO's Native Mode) can hold a fake location on cellular data with no computer nearby.
+- **"Set & disconnect" is a test, not a promise:** it sets the spot and lets go without clearing, so the phone *may* keep the fake spot for a while after unplugging — how long is up to iOS, and on iOS 17+ it is most likely seconds. Run the hold test (step 12) to find out on your phone.
 - **Restarting the phone always restores its real location.**
 - **Some apps can tell the location is simulated** (games, banking, ride-hailing) and may refuse to work or flag the account. We do not promise undetectability, and we never will.
 - **This is the desktop (General Mode) approach: the computer must be nearby** — USB, or the same Wi-Fi. It is *not* the phone-only Native Mode (no computer at all); that needs a signed iOS app, which this tool can't install.
@@ -94,6 +95,7 @@ You need: a Windows 10/11 PC, an iPhone (iOS 16+), a USB cable.
 9. Joystick: pick a start spot, choose Joystick, press Start, hold ▲ for 10 seconds — the dot should move north at walking speed.
 10. Route: switch to Multi-spot route, click 3 spots on the map, press Start route — the dot should travel through them.
 11. Disconnect check: while simulating, unplug the phone (or turn its Wi-Fi off) — the phone should fall back to its real location. This is expected: the fake fix lives only while the desktop session is live.
+12. **Hold test ("Set & disconnect"):** pick a far-away spot, press **Set & disconnect (test hold)** in Step 3, then unplug the phone (do NOT press Stop). Watch Maps at 1, 5, 10, 30, and 60 minutes and note the exact minute the blue dot snaps back to your real location — that is how long the spot holds on your iOS version. On iOS 16 it may hold up to about an hour; on iOS 17+ it most likely snaps back within seconds. Restarting the phone always clears it.
 
 ## iPhone companion app
 

@@ -133,6 +133,40 @@ class TestRoute(EngineTestCase):
         self.assertFalse(self.engine.status()["simulating"])
 
 
+class TestTeleportAndRelease(EngineTestCase):
+    def test_release_sets_once_and_never_clears(self):
+        before = time.time()
+        status = self.engine.teleport_and_release("UDID1", 43.6426, -79.3871)
+        session = self.created[0]
+        self.assertEqual(session.sets, [(43.6426, -79.3871)])
+        self.assertEqual(session.clears, 0)  # never cleared — the point stays
+        self.assertEqual(session.closes, 1)
+        self.assertFalse(session.is_open)
+        self.assertFalse(status["simulating"])
+        self.assertEqual(status["mode"], "released")
+        self.assertEqual((status["lat"], status["lon"]), (43.6426, -79.3871))
+        self.assertGreaterEqual(status["released_at"], before)
+        self.assertLessEqual(status["released_at"], time.time())
+
+    def test_release_validates_coords(self):
+        with self.assertRaises(ValueError):
+            self.engine.teleport_and_release("UDID1", 100, 0)
+        self.assertEqual(len(self.created), 0)
+
+    def test_stop_after_release_still_never_clears(self):
+        self.engine.teleport_and_release("UDID1", 1.0, 2.0)
+        self.engine.stop()  # no session left, so nothing to clear
+        self.assertEqual(self.created[0].clears, 0)
+
+    def test_teleport_after_release_opens_a_fresh_session(self):
+        self.engine.teleport_and_release("UDID1", 1.0, 2.0)
+        status = self.engine.teleport("UDID1", 3.0, 4.0)
+        self.assertEqual(len(self.created), 2)
+        self.assertTrue(status["simulating"])
+        self.assertEqual(status["mode"], "teleport")
+        self.assertEqual(self.created[1].sets, [(3.0, 4.0)])
+
+
 class TestGpxRoute(EngineTestCase):
     def test_gpx_start(self):
         gpx = (

@@ -210,6 +210,12 @@ class Handler(BaseHTTPRequestHandler):
                 udid = str(body.get("udid") or "")
                 lat, lon = validate_point(body.get("lat"), body.get("lon"))
                 self._send_json({"ok": True, "status": engine.teleport(udid, lat, lon)})
+            elif path == "/api/teleport-and-release":
+                udid = str(body.get("udid") or "")
+                lat, lon = validate_point(body.get("lat"), body.get("lon"))
+                self._send_json(
+                    {"ok": True, "status": engine.teleport_and_release(udid, lat, lon)}
+                )
             elif path == "/api/joystick/start":
                 udid = str(body.get("udid") or "")
                 lat, lon = validate_point(body.get("lat"), body.get("lon"))

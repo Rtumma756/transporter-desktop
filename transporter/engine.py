@@ -10,6 +10,12 @@ positions to the phone once a second:
 
 Stop always clears the simulated location on the phone and closes the
 session, so the phone goes back to its real GPS.
+
+teleport_and_release is the exception: it sets one point, then closes
+the session WITHOUT clearing, so the phone may keep the simulated
+point after the desktop lets go. That is the persistence test — how
+long the fake spot holds is up to iOS, and the user watches Maps to
+find out. Restarting the phone always clears it.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ class Engine:
             "route": None,
             "route_index": 0,
             "route_total": 0,
+            "released_at": None,  # epoch seconds of the last set & disconnect
             "error": None,
         }
 
@@ -106,6 +113,36 @@ class Engine:
             distance_m=0.0,
             elapsed_s=0.0,
             route=None,
+            error=None,
+        )
+        return self.status()
+
+    def teleport_and_release(self, udid: str, lat, lon) -> dict:
+        """Set one fixed point, then close the session WITHOUT clearing.
+
+        This is the persistence test: does the phone keep the last
+        simulated point after the desktop lets go, or does iOS discard
+        it? Unlike stop(), this NEVER calls clear_sync() — the sim is
+        left on the phone and the session is simply closed. No worker
+        thread runs; the engine holds no session afterwards.
+        """
+        lat, lon = validate_point(lat, lon)
+        # Release replaces any running route or joystick.
+        self._stop_worker_thread()
+        self._ensure_session(udid)
+        assert self._session is not None
+        self._session.set_sync(lat, lon)
+        session, self._session = self._session, None
+        session.close_sync()  # tears down the channel; does NOT clear
+        self._set_state(
+            simulating=False,
+            mode="released",
+            lat=lat,
+            lon=lon,
+            distance_m=0.0,
+            elapsed_s=0.0,
+            route=None,
+            released_at=time.time(),
             error=None,
         )
         return self.status()

@@ -100,6 +100,7 @@ class ServerTestCase(unittest.TestCase):
         self.assertIn(b"Step 1", body)
         self.assertIn(b"Step 2", body)
         self.assertIn(b"Step 3", body)
+        self.assertIn(b"Set &amp; disconnect", body)
 
     def test_status_idle(self):
         status, body = self._get("/api/status")
@@ -131,6 +132,28 @@ class ServerTestCase(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(data["status"]["simulating"])
         self.assertEqual(self.sessions[0].clears, 1)
+
+    def test_teleport_and_release_never_clears(self):
+        status, data = self._post(
+            "/api/teleport-and-release",
+            {"udid": "UDID1", "lat": 43.6426, "lon": -79.3871},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertFalse(data["status"]["simulating"])
+        self.assertEqual(data["status"]["mode"], "released")
+        self.assertIsNotNone(data["status"]["released_at"])
+        session = self.sessions[0]
+        self.assertEqual(session.sets, [(43.6426, -79.3871)])
+        self.assertEqual(session.clears, 0)
+        self.assertFalse(session.is_open)
+
+    def test_teleport_and_release_bad_coords_rejected(self):
+        status, data = self._post(
+            "/api/teleport-and-release", {"udid": "UDID1", "lat": 200, "lon": 0}
+        )
+        self.assertEqual(status, 400)
+        self.assertFalse(data["ok"])
 
     def test_devices_uses_list(self):
         with mock.patch.object(
