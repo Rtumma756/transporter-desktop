@@ -180,7 +180,10 @@ def get_device_details(udid: str) -> DeviceInfo:
 
 def developer_mode_status(udid: str) -> bool:
     """True when Developer Mode is on. Raises DEV_MODE_OFF/HIDDEN otherwise."""
-    out = cli_check(["--udid", udid, "amfi", "developer-mode-status"], timeout=60.0)
+    # NOTE: pymobiledevice3 >= 11.69 (Typer CLI) declares --udid on each
+    # command's device dependency, so it goes AFTER the subcommand.
+    # Top-level "--udid ..." is rejected with "No such option: --udid".
+    out = cli_check(["amfi", "developer-mode-status", "--udid", udid], timeout=60.0)
     text = out.strip().lower()
     if "true" in text:
         return True
@@ -193,18 +196,18 @@ def developer_mode_status(udid: str) -> bool:
 
 
 def reveal_developer_mode(udid: str) -> None:
-    cli_check(["--udid", udid, "amfi", "reveal-developer-mode"], timeout=60.0)
+    cli_check(["amfi", "reveal-developer-mode", "--udid", udid], timeout=60.0)
 
 
 def enable_developer_mode(udid: str) -> None:
     """Enable Developer Mode (restarts the phone)."""
-    cli_check(["--udid", udid, "amfi", "enable-developer-mode"], timeout=60.0)
+    cli_check(["amfi", "enable-developer-mode", "--udid", udid], timeout=60.0)
 
 
 def auto_mount_ddi(udid: str) -> None:
     """Mount the Developer Disk Image (iOS 16 path; needs internet)."""
     try:
-        cli_check(["--udid", udid, "mounter", "auto-mount"], timeout=180.0)
+        cli_check(["mounter", "auto-mount", "--udid", udid], timeout=180.0)
     except TransporterError as exc:
         if exc.code == "device-error":
             raise DDI_FAILED
